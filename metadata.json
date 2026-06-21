@@ -1,0 +1,6 @@
+{
+  "name": "AegisAI",
+  "description": "AI Usage Analytics Platform and Gateway Proxy MVP for tracking costs, enforcing policies, secret scanning, and budget monitoring.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
