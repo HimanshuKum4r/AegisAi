@@ -1,7 +1,6 @@
 spring:
   autoconfigure:
     exclude:
-      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
       - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
       - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
       - org.springframework.boot.autoconfigure.mail.MailSenderAutoConfiguration
@@ -31,6 +30,18 @@ spring:
 
   kafka:
     bootstrap-servers: localhost:9092
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.aegisai.backend.event"
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    listener:
+      ack-mode: manual_immediate
+      concurrency: 1
 
   mail:
     host: localhost
@@ -107,7 +118,7 @@ aegis:
     max-prompt-length: 32000
     max-response-length: 32000
   budget:
-    monthly-reset-cron: "0 0 1 * *"
+    monthly-reset-cron: "0 0 5 1 * *"
     alert-thresholds: 50,80,95,100
   kafka:
     topics:

@@ -51,7 +51,7 @@ public class MonthlyResetService {
      * 5 minutes after midnight ensures any in-flight requests from the old month
      * have completed before we reset.
      */
-    @Scheduled(cron = "${aegis.budget.monthly-reset-cron:0 5 1 * *}", zone = "${aegis.budget.reset-zone:UTC}")
+    @Scheduled(cron = "${aegis.budget.monthly-reset-cron:0 0 5 1 * *}", zone = "${aegis.budget.reset-zone:UTC}")
     public void performMonthlyReset() {
         log.info("Monthly budget reset job starting at {}", Instant.now());
 

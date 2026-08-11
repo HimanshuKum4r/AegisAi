@@ -1,5 +1,7 @@
 package com.aegisai.backend.service;
 
+import com.aegisai.backend.event.AuditEvent;
+import com.aegisai.backend.event.BudgetAlertEvent;
 import com.aegisai.backend.event.GatewayRequestEvent;
 import com.aegisai.backend.event.SecurityViolationEvent;
 import lombok.RequiredArgsConstructor;
@@ -64,16 +66,16 @@ public class KafkaProducerService {
      * Publishes a budget alert event when a department crosses a threshold.
      */
     @Async
-    public void publishBudgetAlert(String tenantId, Object payload) {
-        send(budgetAlertsTopic, tenantId, payload);
+    public void publishBudgetAlert(BudgetAlertEvent event) {
+        send(budgetAlertsTopic, event.getTenantId().toString(), event);
     }
 
     /**
      * Publishes an administrative audit event (policy created, key revoked, etc.)
      */
     @Async
-    public void publishAuditEvent(String tenantId, Object payload) {
-        send(auditEventsTopic, tenantId, payload);
+    public void publishAuditEvent(AuditEvent event) {
+        send(auditEventsTopic, event.getTenantId().toString(), event);
     }
 
     private void send(String topic, String key, Object payload) {

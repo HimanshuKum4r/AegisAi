@@ -45,6 +45,9 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    listener:
+      ack-mode: manual_immediate
+      concurrency: 2
 
   # ===== CACHE =====
   cache:
@@ -191,7 +194,7 @@ aegis:
 
   # ===== BUDGET =====
   budget:
-    monthly-reset-cron: "0 0 1 * *"
+    monthly-reset-cron: "0 0 5 1 * *"
     alert-thresholds: 50,80,95,100
 
   # ===== KAFKA TOPICS =====
