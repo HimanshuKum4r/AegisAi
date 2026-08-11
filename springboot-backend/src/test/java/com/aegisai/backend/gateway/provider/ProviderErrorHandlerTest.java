@@ -22,7 +22,6 @@ class ProviderErrorHandlerTest {
         handler = new ProviderErrorHandler();
     }
 
-    // ===== 429 Too Many Requests =====
     @Test
     void classify_429_returnsTransientProviderException() {
         WebClientResponseException ex = new WebClientResponseException(
@@ -37,7 +36,6 @@ class ProviderErrorHandlerTest {
         assertThat(result.getMessage()).containsIgnoringCase("rate limited");
     }
 
-    // ===== 502 Bad Gateway =====
     @Test
     void classify_502_returnsTransientProviderException() {
         WebClientResponseException ex = new WebClientResponseException(
@@ -50,7 +48,6 @@ class ProviderErrorHandlerTest {
         assertThat(((TransientProviderException) result).getHttpStatus()).isEqualTo(502);
     }
 
-    // ===== 503 Service Unavailable =====
     @Test
     void classify_503_returnsTransientProviderException() {
         WebClientResponseException ex = new WebClientResponseException(
@@ -63,7 +60,6 @@ class ProviderErrorHandlerTest {
         assertThat(((TransientProviderException) result).getHttpStatus()).isEqualTo(503);
     }
 
-    // ===== 504 Gateway Timeout =====
     @Test
     void classify_504_returnsTransientProviderException() {
         WebClientResponseException ex = new WebClientResponseException(
@@ -76,7 +72,6 @@ class ProviderErrorHandlerTest {
         assertThat(((TransientProviderException) result).getHttpStatus()).isEqualTo(504);
     }
 
-    // ===== 400 Bad Request =====
     @Test
     void classify_400_returnsPermanentProviderException() {
         WebClientResponseException ex = new WebClientResponseException(
@@ -89,7 +84,6 @@ class ProviderErrorHandlerTest {
         assertThat(((PermanentProviderException) result).getHttpStatus()).isEqualTo(400);
     }
 
-    // ===== 401 Unauthorized =====
     @Test
     void classify_401_returnsPermanentProviderException() {
         WebClientResponseException ex = new WebClientResponseException(
@@ -102,7 +96,6 @@ class ProviderErrorHandlerTest {
         assertThat(((PermanentProviderException) result).getHttpStatus()).isEqualTo(401);
     }
 
-    // ===== 403 Forbidden =====
     @Test
     void classify_403_returnsPermanentProviderException() {
         WebClientResponseException ex = new WebClientResponseException(
@@ -115,7 +108,6 @@ class ProviderErrorHandlerTest {
         assertThat(((PermanentProviderException) result).getHttpStatus()).isEqualTo(403);
     }
 
-    // ===== 404 Not Found (unknown status — treated as permanent) =====
     @Test
     void classify_404_returnsPermanentProviderException() {
         WebClientResponseException ex = new WebClientResponseException(
@@ -128,7 +120,6 @@ class ProviderErrorHandlerTest {
         assertThat(((PermanentProviderException) result).getHttpStatus()).isEqualTo(404);
     }
 
-    // ===== Connection failure =====
     @Test
     void classify_connectException_returnsTransientProviderException() {
         ConnectException connectEx = new ConnectException("Connection refused");
@@ -139,7 +130,6 @@ class ProviderErrorHandlerTest {
         assertThat(result.getMessage()).containsIgnoringCase("connection failed");
     }
 
-    // ===== Socket timeout =====
     @Test
     void classify_socketTimeout_returnsTransientProviderException() {
         SocketTimeoutException timeoutEx = new SocketTimeoutException("Read timed out");
@@ -150,7 +140,6 @@ class ProviderErrorHandlerTest {
         assertThat(result.getMessage()).containsIgnoringCase("timeout");
     }
 
-    // ===== TimeoutException wrapped =====
     @Test
     void classify_timeoutWrapped_returnsTransientProviderException() {
         Exception timeoutEx = new Exception("Request timed out after 60s");
@@ -160,7 +149,6 @@ class ProviderErrorHandlerTest {
         assertThat(result).isInstanceOf(TransientProviderException.class);
     }
 
-    // ===== Unknown error (non-HTTP, non-network) — permanent =====
     @Test
     void classify_unknownException_returnsPermanentProviderException() {
         Exception unknownEx = new IllegalArgumentException("Invalid argument");
@@ -170,7 +158,6 @@ class ProviderErrorHandlerTest {
         assertThat(result).isInstanceOf(PermanentProviderException.class);
     }
 
-    // ===== Already classified LlmProviderException — passed through =====
     @Test
     void classify_alreadyClassified_transient_returnsAsIs() {
         TransientProviderException already = new TransientProviderException("openai", "Already transient", 429);
@@ -189,7 +176,6 @@ class ProviderErrorHandlerTest {
         assertThat(result).isSameAs(already);
     }
 
-    // ===== isTransient helper =====
     @Test
     void isTransient_withTransientProviderException_returnsTrue() {
         TransientProviderException ex = new TransientProviderException("openai", "test", 429);
@@ -208,7 +194,6 @@ class ProviderErrorHandlerTest {
         assertThat(handler.isTransient(ex)).isFalse();
     }
 
-    // ===== Error message extraction from JSON response body =====
     @Test
     void classify_429WithJsonBody_extractsErrorMessage() {
         String body = "{\"error\":{\"message\":\"Rate limit exceeded. Please slow down.\"}}";
@@ -235,7 +220,6 @@ class ProviderErrorHandlerTest {
         assertThat(result.getMessage()).contains("Invalid model");
     }
 
-    // ===== 500 Internal Server Error (unknown status — permanent to be safe) =====
     @Test
     void classify_500_returnsPermanentProviderException() {
         WebClientResponseException ex = new WebClientResponseException(

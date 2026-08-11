@@ -44,7 +44,6 @@ class RateLimitingServiceTest {
         ReflectionTestUtils.setField(rateLimitingService, "defaultTenantRph", 1000);
     }
 
-    // ===== Test 1: Request within rate limit =====
     @Test
     void checkUserLimit_withinLimit_doesNotThrow() {
         when(redisTemplate.execute(eq(checkAndIncrementScript), anyList(), anyString(), anyString()))
@@ -67,7 +66,6 @@ class RateLimitingServiceTest {
         verify(redisTemplate).execute(eq(checkAndIncrementScript), anyList(), eq("1000"), eq("3600"));
     }
 
-    // ===== Test 2: Request exceeding rate limit =====
     @Test
     void checkUserLimit_exceedsLimit_throwsRateLimitException() {
         when(redisTemplate.execute(eq(checkAndIncrementScript), anyList(), anyString(), anyString()))
@@ -93,7 +91,6 @@ class RateLimitingServiceTest {
                 .isInstanceOf(RateLimitExceededException.class);
     }
 
-    // ===== Test 3: Lua script returns null (Redis failure) =====
     @Test
     void checkUserLimit_luaScriptReturnsNull_failsClosed() {
         when(redisTemplate.execute(eq(checkAndIncrementScript), anyList(), anyString(), anyString()))
@@ -104,7 +101,6 @@ class RateLimitingServiceTest {
                 .isInstanceOf(RateLimitExceededException.class);
     }
 
-    // ===== Test 4: Redis unavailable (connection error) =====
     @Test
     void checkUserLimit_redisConnectionError_failsClosed() {
         when(redisTemplate.execute(eq(checkAndIncrementScript), anyList(), anyString(), anyString()))
@@ -125,7 +121,6 @@ class RateLimitingServiceTest {
                 .isInstanceOf(RateLimitExceededException.class);
     }
 
-    // ===== Test 5: Default RPM used when limitRpm is 0 =====
     @Test
     void checkUserLimit_zeroLimit_usesDefaultRpm() {
         when(redisTemplate.execute(eq(checkAndIncrementScript), anyList(), anyString(), anyString()))
@@ -137,7 +132,6 @@ class RateLimitingServiceTest {
         verify(redisTemplate).execute(eq(checkAndIncrementScript), anyList(), eq("60"), eq("60"));
     }
 
-    // ===== Test 6: getCurrentCount =====
     @Test
     void getCurrentCount_returnsZero_whenKeyMissing() {
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
@@ -158,7 +152,6 @@ class RateLimitingServiceTest {
         assertThat(count).isEqualTo(42);
     }
 
-    // ===== Test 7: Rate limit retry-after is from TTL =====
     @Test
     void checkUserLimit_retryAfterFromTtl() {
         when(redisTemplate.execute(eq(checkAndIncrementScript), anyList(), anyString(), anyString()))

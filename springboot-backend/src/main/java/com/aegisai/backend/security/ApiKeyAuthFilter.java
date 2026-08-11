@@ -18,19 +18,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-/**
- * API Key authentication filter — enables programmatic access via X-API-Key header.
- *
- * Flow:
- * 1. Extract key from X-API-Key header
- * 2. Hash the key and look up in database
- * 3. Verify key is active and not expired
- * 4. Set authentication context with key owner's authorities
- * 5. Set tenantId, apiKeyId on request attributes
- *
- * This filter runs AFTER the JwtAuthFilter. If JWT already authenticated
- * the request, this filter is a no-op.
- */
 @Component
 @RequiredArgsConstructor
 @Slf4j

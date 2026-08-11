@@ -32,17 +32,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Kafka consumers for all event topics.
- *
- * Design principles:
- * - Idempotency: duplicate events are detected and skipped via kafka_idempotency table.
- * - Retry: transient failures retry with exponential backoff.
- * - DLQ: permanent failures go to dead-letter topic for monitoring.
- * - Budget accounting: NEVER performed by consumers (gateway handles it synchronously).
- * - Telemetry: gateway writes directly to PostgreSQL; consumer provides async analytics path.
- * - Kafka failures: logged but never block the gateway.
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -56,12 +45,8 @@ public class KafkaConsumerService {
     private EntityManager entityManager;
 
     // ============================================================
-    // TELEMETRY CONSUMER - aegis.gateway.requests
+    // TELEMETRY CONSUMER
     // ============================================================
-    // Consumer group: telemetry-consumer
-    // Purpose: async analytics, aggregation, external system sync
-    // Note: gateway already writes telemetry to PostgreSQL synchronously.
-    //       This consumer provides a secondary path for downstream analytics.
 
     @RetryableTopic(
             backoff = @Backoff(delay = 1000, multiplier = 2, maxDelay = 10000),
@@ -84,8 +69,6 @@ public class KafkaConsumerService {
         }
 
         try {
-            // Telemetry is already persisted by gateway to PostgreSQL.
-            // Consumer can perform analytics aggregation here.
             log.info("[Kafka][Telemetry] tenant={} provider={} model={} tokens={} cost={} blocked={}",
                     event.getTenantId(), event.getProvider(), event.getModel(),
                     event.getTotalTokens(), event.getCostUsd(), event.isBlocked());
@@ -99,10 +82,8 @@ public class KafkaConsumerService {
     }
 
     // ============================================================
-    // SECURITY VIOLATION CONSUMER - aegis.security.violations
+    // SECURITY VIOLATION CONSUMER
     // ============================================================
-    // Consumer group: security-consumer
-    // Purpose: security event logging, alerting, SIEM integration
 
     @RetryableTopic(
             backoff = @Backoff(delay = 1000, multiplier = 2, maxDelay = 10000),
@@ -125,7 +106,6 @@ public class KafkaConsumerService {
         }
 
         try {
-            // Log security violation as audit record
             AuditLog auditLog = AuditLog.builder()
                     .tenantId(event.getTenantId())
                     .userId(event.getUserId())
@@ -152,10 +132,8 @@ public class KafkaConsumerService {
     }
 
     // ============================================================
-    // AUDIT EVENT CONSUMER - aegis.audit.events
+    // AUDIT EVENT CONSUMER
     // ============================================================
-    // Consumer group: audit-consumer
-    // Purpose: secondary audit persistence, external SIEM forwarding
 
     @RetryableTopic(
             backoff = @Backoff(delay = 1000, multiplier = 2, maxDelay = 10000),
@@ -208,11 +186,8 @@ public class KafkaConsumerService {
     }
 
     // ============================================================
-    // BUDGET ALERT CONSUMER - aegis.budget.alerts
+    // BUDGET ALERT CONSUMER
     // ============================================================
-    // Consumer group: budget-alert-consumer
-    // Purpose: budget alert notifications, threshold tracking
-    // NOTE: Does NOT update budget spend (gateway handles that synchronously)
 
     @RetryableTopic(
             backoff = @Backoff(delay = 1000, multiplier = 2, maxDelay = 10000),

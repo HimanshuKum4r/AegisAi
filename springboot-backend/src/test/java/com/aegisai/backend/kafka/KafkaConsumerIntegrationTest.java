@@ -56,7 +56,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Integration tests for Kafka producer → consumer flow.
- * Uses Testcontainers Kafka for real broker testing.
  */
 @SpringBootTest
 @Testcontainers
@@ -135,9 +134,6 @@ class KafkaConsumerIntegrationTest {
         });
     }
 
-    // ============================================================
-    // TEST 1: Producer publishes, consumer receives
-    // ============================================================
     @Test
     @Order(1)
     @DisplayName("Producer publishes GatewayRequestEvent, consumer receives and processes")
@@ -165,9 +161,7 @@ class KafkaConsumerIntegrationTest {
                 .build();
 
         kafkaTemplate.send(GATEWAY_TOPIC, TENANT_ID.toString(), event).get(10, TimeUnit.SECONDS);
-
-        // Verify idempotency table was updated
-        Thread.sleep(2000); // Wait for consumer processing
+        Thread.sleep(2000);
         Long count = (Long) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM kafka_idempotency WHERE topic = :topic AND event_id = :eventId")
                 .setParameter("topic", GATEWAY_TOPIC)
@@ -176,9 +170,6 @@ class KafkaConsumerIntegrationTest {
         assertThat(count).isEqualTo(1);
     }
 
-    // ============================================================
-    // TEST 2: Duplicate event is skipped (idempotency)
-    // ============================================================
     @Test
     @Order(2)
     @DisplayName("Duplicate GatewayRequestEvent is skipped via idempotency check")
@@ -200,13 +191,11 @@ class KafkaConsumerIntegrationTest {
                 .timestamp(Instant.now())
                 .build();
 
-        // Send twice
         kafkaTemplate.send(GATEWAY_TOPIC, TENANT_ID.toString(), event).get(10, TimeUnit.SECONDS);
         Thread.sleep(1000);
         kafkaTemplate.send(GATEWAY_TOPIC, TENANT_ID.toString(), event).get(10, TimeUnit.SECONDS);
         Thread.sleep(2000);
 
-        // Should only be recorded once
         Long count = (Long) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM kafka_idempotency WHERE topic = :topic AND event_id = :eventId")
                 .setParameter("topic", GATEWAY_TOPIC)
@@ -215,9 +204,6 @@ class KafkaConsumerIntegrationTest {
         assertThat(count).isEqualTo(1);
     }
 
-    // ============================================================
-    // TEST 3: Security violation creates audit log
-    // ============================================================
     @Test
     @Order(3)
     @DisplayName("SecurityViolationEvent creates AuditLog record")
@@ -248,9 +234,6 @@ class KafkaConsumerIntegrationTest {
         assertThat(latest.getDescription()).contains("PII");
     }
 
-    // ============================================================
-    // TEST 4: Audit event creates audit log
-    // ============================================================
     @Test
     @Order(4)
     @DisplayName("AuditEvent creates AuditLog record")
@@ -280,9 +263,6 @@ class KafkaConsumerIntegrationTest {
         assertThat(found).isTrue();
     }
 
-    // ============================================================
-    // TEST 5: Gateway continues functioning when Kafka unavailable
-    // ============================================================
     @Test
     @Order(5)
     @DisplayName("Gateway telemetry persists to DB even if Kafka is unavailable")
@@ -308,18 +288,13 @@ class KafkaConsumerIntegrationTest {
         assertThat(count).isGreaterThanOrEqualTo(1);
     }
 
-    // ============================================================
-    // TEST 6: Malformed event goes to DLQ
-    // ============================================================
     @Test
     @Order(6)
     @DisplayName("Malformed event is routed to dead letter topic")
     void malformedEventGoesToDlq() throws Exception {
-        // Send a raw string that can't be deserialized as GatewayRequestEvent
         kafkaTemplate.send(GATEWAY_TOPIC, "test-key", "not-a-valid-event").get(10, TimeUnit.SECONDS);
-        Thread.sleep(5000); // Wait for retry + DLQ
+        Thread.sleep(5000);
 
-        // Verify DLQ record was created
         Long dlqCount = (Long) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM kafka_dlq_events WHERE topic = :topic")
                 .setParameter("topic", GATEWAY_TOPIC + "-dlt")
@@ -327,9 +302,6 @@ class KafkaConsumerIntegrationTest {
         assertThat(dlqCount).isGreaterThanOrEqualTo(1);
     }
 
-    // ============================================================
-    // TEST 7: Multiple consumer groups receive same event
-    // ============================================================
     @Test
     @Order(7)
     @DisplayName("Different consumer groups process events independently")
@@ -346,11 +318,9 @@ class KafkaConsumerIntegrationTest {
                 .timestamp(Instant.now())
                 .build();
 
-        // Send to security topic - should be consumed by security-consumer
         kafkaTemplate.send(SECURITY_TOPIC, TENANT_ID.toString(), event).get(10, TimeUnit.SECONDS);
         Thread.sleep(2000);
 
-        // Verify event was processed (idempotency record exists)
         Long count = (Long) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM kafka_idempotency WHERE topic = :topic AND event_id = :eventId")
                 .setParameter("topic", SECURITY_TOPIC)
@@ -359,28 +329,20 @@ class KafkaConsumerIntegrationTest {
         assertThat(count).isEqualTo(1);
     }
 
-    // ============================================================
-    // TEST 8: Kafka producer handles Kafka unavailability gracefully
-    // ============================================================
     @Test
     @Order(8)
     @DisplayName("KafkaProducerService does not throw when Kafka is unavailable")
     void producerHandlesKafkaUnavailable() {
-        // This test verifies the producer's fail-safe design
-        // In production, if Kafka is down, the gateway still returns the response
-        // The producer catches exceptions and logs them
         try {
             KafkaTemplate<String, Object> offlineTemplate = createOfflineProducer();
             CompletableFuture<org.springframework.kafka.support.SendResult<String, Object>> future =
                     offlineTemplate.send("nonexistent-topic", "key", "value");
             future.whenComplete((result, ex) -> {
                 if (ex != null) {
-                    // Expected: Kafka is not available
                     assertThat(ex).isNotNull();
                 }
             });
         } catch (Exception e) {
-            // Also acceptable: exception during send setup
             assertThat(e).isNotNull();
         }
     }

@@ -114,7 +114,6 @@ class GatewayServiceTest {
                 .thenReturn(1);
     }
 
-    // ===== Test 1: Request within rate limit =====
     @Test
     void processRequest_withinRateLimit_callsProviderAndReturns() {
         stubHappyPath("Hello", "Response from LLM");
@@ -130,7 +129,6 @@ class GatewayServiceTest {
         verify(llmRouter).route(any());
     }
 
-    // ===== Test 2: Request exceeding rate limit =====
     @Test
     void processRequest_userRateLimitExceeded_throwsRateLimitException() {
         doThrow(new RateLimitExceededException(60))
@@ -155,7 +153,6 @@ class GatewayServiceTest {
         verify(llmRouter, never()).route(any());
     }
 
-    // ===== Test 3: Concurrent requests (verify atomic rate limiting is called) =====
     @Test
     void processRequest_multipleCallsEachEnforcesRateLimit() {
         stubHappyPath("First", "Response 1");
@@ -173,7 +170,6 @@ class GatewayServiceTest {
         verify(llmRouter, times(2)).route(any());
     }
 
-    // ===== Test 4: Redis unavailable (fails CLOSED) =====
     @Test
     void processRequest_redisUnavailable_failsClosed_throwsRateLimitException() {
         doThrow(new RateLimitExceededException(60))
@@ -185,7 +181,6 @@ class GatewayServiceTest {
         verify(llmRouter, never()).route(any());
     }
 
-    // ===== Test 5: Budget exceeded =====
     @Test
     void processRequest_budgetExhausted_blocksBeforeProvider() {
         when(policyRepository.findActivePoliciesByTenantId(TENANT_ID)).thenReturn(List.of());
@@ -223,7 +218,6 @@ class GatewayServiceTest {
         verify(telemetryLogRepository).save(any());
     }
 
-    // ===== Test 6: Scanner BLOCK =====
     @Test
     void processRequest_scannerBlocks_requestNeverReachesProvider() {
         when(policyRepository.findActivePoliciesByTenantId(TENANT_ID)).thenReturn(List.of());
@@ -248,7 +242,6 @@ class GatewayServiceTest {
         verify(llmRouter, never()).route(any());
     }
 
-    // ===== Test 7: Scanner MASK =====
     @Test
     void processRequest_scannerMasks_promptIsRedactedBeforeProvider() {
         when(policyRepository.findActivePoliciesByTenantId(TENANT_ID)).thenReturn(List.of());
@@ -282,7 +275,6 @@ class GatewayServiceTest {
         assertThat(captor.getValue().getUserMessage()).isEqualTo("My email is [REDACTED]");
     }
 
-    // ===== Test 8: Policy BLOCK (model blocklist) =====
     @Test
     void processRequest_modelBlockedByPolicy_blocksBeforeProvider() {
         Policy modelBlockPolicy = Policy.builder()
@@ -319,7 +311,6 @@ class GatewayServiceTest {
         verify(llmRouter, never()).route(any());
     }
 
-    // ===== Test 9: Successful provider call =====
     @Test
     void processRequest_successfulCall_recordsCostAndTelemetry() {
         stubHappyPath("Hello", "Response from LLM");
@@ -335,7 +326,6 @@ class GatewayServiceTest {
         verify(departmentRepository).incrementDepartmentSpend(eq(DEPARTMENT_ID), eq(TENANT_ID), any(BigDecimal.class));
     }
 
-    // ===== Test 10: Provider failure =====
     @Test
     void processRequest_providerThrows_throwsLlmProviderException() {
         when(policyRepository.findActivePoliciesByTenantId(TENANT_ID)).thenReturn(List.of());
@@ -360,7 +350,6 @@ class GatewayServiceTest {
         verify(telemetryLogRepository, never()).save(any());
     }
 
-    // ===== Validation tests =====
     @Test
     void processRequest_noMessageAndNoMessages_throwsIllegalArgument() {
         GatewayRequest emptyRequest = GatewayRequest.builder()
@@ -399,7 +388,6 @@ class GatewayServiceTest {
                 .hasMessageContaining("Model is required");
     }
 
-    // ===== Output scanner BLOCK test =====
     @Test
     void processRequest_outputBlocked_blocksAfterProviderCall() {
         when(policyRepository.findActivePoliciesByTenantId(TENANT_ID)).thenReturn(List.of());

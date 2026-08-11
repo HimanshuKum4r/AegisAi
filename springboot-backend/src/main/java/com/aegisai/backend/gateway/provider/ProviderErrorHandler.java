@@ -12,11 +12,6 @@ import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.util.Set;
 
-/**
- * Classifies provider errors as transient (retryable) or permanent (non-retryable).
- * Transient: 429, 502, 503, 504, connection failures, timeouts.
- * Permanent: 400, 401, 403, invalid model, policy block, budget block.
- */
 @Component
 @Slf4j
 public class ProviderErrorHandler {
@@ -35,12 +30,7 @@ public class ProviderErrorHandler {
             HttpStatus.NOT_FOUND.value()
     );
 
-    /**
-     * Takes a raw exception from a provider adapter and wraps it in the correct
-     * subtype so Resilience4j retry can decide whether to retry.
-     */
     public LlmProviderException classify(String provider, Exception ex) {
-        // WebClient HTTP response errors
         if (ex instanceof WebClientResponseException wcre) {
             int status = wcre.getStatusCode().value();
             String message = extractMessage(wcre.getResponseBodyAsString());
@@ -60,13 +50,11 @@ public class ProviderErrorHandler {
                 return new PermanentProviderException(provider,
                         "Client error " + status + ": " + message, status, wcre);
             }
-            // Other status codes — treat as permanent to be safe
             log.error("Provider [{}] unexpected error ({}): {}", provider, status, message);
             return new PermanentProviderException(provider,
                     "API error " + status + ": " + message, status, wcre);
         }
 
-        // Network-level failures — transient
         if (ex instanceof ConnectException || ex.getCause() instanceof ConnectException) {
             log.warn("Provider [{}] connection failed: {}", provider, ex.getMessage());
             return new TransientProviderException(provider,
@@ -78,7 +66,6 @@ public class ProviderErrorHandler {
                     "Socket timeout: " + ex.getMessage(), -1, ex);
         }
 
-        // TimeoutException from WebClient .timeout() — transient
         if (ex.getMessage() != null &&
                 (ex.getMessage().contains("Timeout") || ex.getMessage().toLowerCase().contains("timed out"))) {
             log.warn("Provider [{}] request timed out: {}", provider, ex.getMessage());
@@ -86,20 +73,15 @@ public class ProviderErrorHandler {
                     "Request timed out: " + ex.getMessage(), -1, ex);
         }
 
-        // Already classified
         if (ex instanceof LlmProviderException lpe) {
             return lpe;
         }
 
-        // Everything else — treat as permanent
         log.error("Provider [{}] unknown error: {}", provider, ex.getMessage());
         return new PermanentProviderException(provider,
                 "Unknown error: " + ex.getMessage(), -1, ex);
     }
 
-    /**
-     * Checks if an exception is transient (safe to retry).
-     */
     public boolean isTransient(LlmProviderException ex) {
         return ex instanceof TransientProviderException;
     }

@@ -21,19 +21,6 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Monthly budget reset service.
- *
- * Uses a persisted billing_periods table for restart-safety and idempotency.
- * On each scheduled execution:
- *  1. Checks if a new billing period is needed for each active tenant
- *  2. Closes the old period (sets isCurrent=false)
- *  3. Creates the new period (isCurrent=true)
- *  4. Resets currentSpend to 0 for all departments in the tenant
- *
- * Idempotent: running twice for the same period won't reset twice
- * because we check resetCompleted before resetting.
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -46,11 +33,6 @@ public class MonthlyResetService {
     @Value("${aegis.budget.reset-zone:UTC}")
     private String resetZone;
 
-    /**
-     * Scheduled to run at 00:05 on the 1st of every month.
-     * 5 minutes after midnight ensures any in-flight requests from the old month
-     * have completed before we reset.
-     */
     @Scheduled(cron = "${aegis.budget.monthly-reset-cron:0 0 5 1 * *}", zone = "${aegis.budget.reset-zone:UTC}")
     public void performMonthlyReset() {
         log.info("Monthly budget reset job starting at {}", Instant.now());
@@ -72,23 +54,17 @@ public class MonthlyResetService {
         log.info("Monthly budget reset job completed at {}", Instant.now());
     }
 
-    /**
-     * Reset a single tenant's departments for the new billing period.
-     * Idempotent: won't reset if the period's resetCompleted flag is already true.
-     */
     @Transactional
     public void resetTenantBudget(UUID tenantId) {
         LocalDate today = LocalDate.now(ZoneId.of(resetZone));
         int year = today.getYear();
         int month = today.getMonthValue();
 
-        // Check if we already completed the reset for this period
         if (billingPeriodRepository.existsCompletedReset(tenantId, year, month)) {
             log.debug("Reset already completed for tenant={}, period={}-{}", tenantId, year, month);
             return;
         }
 
-        // Find or create current period
         BillingPeriod currentPeriod = billingPeriodRepository
                 .findCurrentByTenantId(tenantId)
                 .orElse(null);
@@ -98,25 +74,21 @@ public class MonthlyResetService {
             return;
         }
 
-        // Close any existing current period
         if (currentPeriod != null) {
             currentPeriod.setCurrent(false);
             billingPeriodRepository.save(currentPeriod);
         }
 
-        // Calculate period boundaries
         LocalDate periodStart = LocalDate.of(year, month, 1);
         LocalDate periodEnd = periodStart.with(TemporalAdjusters.lastDayOfMonth());
         Instant startInstant = periodStart.atStartOfDay(ZoneId.of(resetZone)).toInstant();
         Instant endInstant = periodEnd.plusDays(1).atStartOfDay(ZoneId.of(resetZone)).toInstant();
 
-        // Snapshot total spend from all departments before reset
         List<Department> departments = departmentRepository.findAllByTenantId(tenantId);
         BigDecimal totalSpend = departments.stream()
                 .map(Department::getCurrentSpend)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // Create new billing period
         BillingPeriod newPeriod = BillingPeriod.builder()
                 .tenantId(tenantId)
                 .year(year)
@@ -129,7 +101,6 @@ public class MonthlyResetService {
                 .build();
         billingPeriodRepository.save(newPeriod);
 
-        // Reset all department currentSpend to zero
         for (Department dept : departments) {
             if (dept.getCurrentSpend().compareTo(BigDecimal.ZERO) > 0) {
                 log.info("Resetting spend for dept={} from {} to 0 (tenant={})",
@@ -137,10 +108,8 @@ public class MonthlyResetService {
             }
         }
 
-        // Atomic reset: use SQL UPDATE instead of load-modify-save
         departmentRepository.resetAllDepartmentSpend(tenantId);
 
-        // Mark reset as completed
         newPeriod.setResetCompleted(true);
         billingPeriodRepository.save(newPeriod);
 

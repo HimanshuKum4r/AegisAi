@@ -25,10 +25,6 @@ const getGeminiClient = () => {
   });
 };
 
-/* ==========================================================
-   FEATURE 1: AUTHENTICATION
-   ========================================================== */
-
 router.post("/auth/register", (req: Request, res: Response) => {
   const { email, password, tenantName, domain } = req.body;
 
@@ -142,10 +138,6 @@ router.post("/auth/refresh", (req: Request, res: Response) => {
 });
 
 
-/* ==========================================================
-   FEATURE 3: DEPARTMENT MANAGEMENT
-   ========================================================== */
-
 router.get("/departments", authenticateToken, (req: AuthenticatedRequest, res: Response) => {
   const db = loadDB();
   const tenantId = req.user!.tenantId;
@@ -209,10 +201,6 @@ router.delete("/departments/:id", authenticateToken, requireRole([UserRole.ADMIN
   res.json({ message: "Department deleted successfully" });
 });
 
-
-/* ==========================================================
-   FEATURE 4: GOVERNANCE POLICIES
-   ========================================================== */
 
 router.get("/policies", authenticateToken, (req: AuthenticatedRequest, res: Response) => {
   const db = loadDB();
@@ -309,8 +297,6 @@ router.post("/gateway/chat", authenticateToken, async (req: AuthenticatedRequest
   const logsForDept = db.telemetryLogs.filter(log => log.departmentId === departmentId);
   const totalSpend = logsForDept.reduce((acc, log) => acc + log.costUsd, 0);
 
-  // FEATURE 10: Budget checks
-  // If spend is already >= 100% of budget limit, Block further requests
   if (totalSpend >= dept.budgetLimit) {
     // Generate alert if not already logged for 100%
     const threshold100Exists = db.budgetAlerts.find(a => a.departmentId === departmentId && a.threshold === 100);
@@ -379,14 +365,12 @@ router.post("/gateway/chat", authenticateToken, async (req: AuthenticatedRequest
   let finalPrompt = prompt;
   let actionTaken: PolicyAction = PolicyAction.ALLOW;
 
-  // Process Secret Policies
   const secretPol = activePolicies.find(p => p.type === PolicyType.SECRET_SCAN);
   if (hasSecrets && secretPol) {
     secretIssues.forEach(s => issuesTriggered.push(`SECRET:${s.type}`));
     if (secretPol.action === PolicyAction.BLOCK) {
       actionTaken = PolicyAction.BLOCK;
     } else if (secretPol.action === PolicyAction.MASK) {
-      // Secret is sensitive, redacting is standard behaviour
       actionTaken = PolicyAction.MASK;
       secretIssues.forEach(s => {
         finalPrompt = finalPrompt.replace(s.matchedValue, `[REDACTED_SECRET_${s.type.toUpperCase().replace(/\s+/g, '_')}]`);
@@ -394,7 +378,6 @@ router.post("/gateway/chat", authenticateToken, async (req: AuthenticatedRequest
     }
   }
 
-  // Process PII Policies
   const piiPol = activePolicies.find(p => p.type === PolicyType.PII_SCAN);
   if (hasPii && piiPol && actionTaken !== PolicyAction.BLOCK) {
     piiIssues.forEach(pii => {
@@ -411,7 +394,6 @@ router.post("/gateway/chat", authenticateToken, async (req: AuthenticatedRequest
     });
   }
 
-  // Process Model Blocklist Policies
   const modelPol = activePolicies.find(p => p.type === PolicyType.MODEL_BLOCKLIST);
   if (modelPol) {
     const isModelBlocked = modelPol.rules.some(rule => model.toLowerCase().includes(rule.toLowerCase()));
@@ -517,7 +499,6 @@ router.post("/gateway/chat", authenticateToken, async (req: AuthenticatedRequest
   const completionCost = completionTokens * rateCompletion;
   const cost = parseFloat((promptCost + completionCost).toFixed(5));
 
-  // Save Telemetry
   const newLog: TelemetryLog = {
     id: `tel-${Date.now()}`,
     tenantId: authUser.tenantId,
@@ -543,7 +524,6 @@ router.post("/gateway/chat", authenticateToken, async (req: AuthenticatedRequest
 
   db.telemetryLogs.unshift(newLog);
 
-  // Check 80% warning alerts
   const updatedLogsForDept = db.telemetryLogs.filter(log => log.departmentId === departmentId);
   const updatedSpend = updatedLogsForDept.reduce((acc, log) => acc + log.costUsd, 0);
 
@@ -563,7 +543,6 @@ router.post("/gateway/chat", authenticateToken, async (req: AuthenticatedRequest
       });
     }
   }
-  // Check 100% threshold
   if (updatedSpend >= dept.budgetLimit) {
     const criticalExists = db.budgetAlerts.find(a => a.departmentId === departmentId && a.threshold === 100);
     if (!criticalExists) {
@@ -616,10 +595,6 @@ router.post("/gateway/chat", authenticateToken, async (req: AuthenticatedRequest
 });
 
 
-/* ==========================================================
-   FEATURE 9: ANALYTICS ENDPOINTS
-   ========================================================== */
-
 router.get("/analytics/overview", authenticateToken, (req: AuthenticatedRequest, res: Response) => {
   const db = loadDB();
   const tenantId = req.user!.tenantId;
@@ -634,8 +609,6 @@ router.get("/analytics/overview", authenticateToken, (req: AuthenticatedRequest,
 
   // Daily spend trend data grouping
   const dailySpendMap: Record<string, number> = {};
-  
-  // Initialize last 7 days to guarantee charts look gorgeous even with sparse logs
   for (let d = 6; d >= 0; d--) {
     const dateObj = new Date();
     dateObj.setDate(dateObj.getDate() - d);
@@ -730,10 +703,6 @@ router.get("/analytics/spend-by-user", authenticateToken, (req: AuthenticatedReq
   res.json(result);
 });
 
-/* ==========================================================
-   FEATURE 10: ALERTS LOGS
-   ========================================================== */
-
 router.get("/alerts", authenticateToken, (req: AuthenticatedRequest, res: Response) => {
   const db = loadDB();
   const tenantId = req.user!.tenantId;
@@ -747,14 +716,9 @@ router.get("/telemetry", authenticateToken, (req: AuthenticatedRequest, res: Res
 });
 
 
-/* ==========================================================
-   FEATURE: USERS MANAGEMENT
-   ========================================================== */
-
 router.get("/users", authenticateToken, requireRole([UserRole.ADMIN, UserRole.SECURITY_AUDITOR]), (req: AuthenticatedRequest, res: Response) => {
   const db = loadDB();
   const tenantId = req.user!.tenantId;
-  // Return users without their password hashes
   const users = db.users
     .filter(u => u.tenantId === tenantId)
     .map(u => ({
@@ -766,10 +730,6 @@ router.get("/users", authenticateToken, requireRole([UserRole.ADMIN, UserRole.SE
   res.json(users);
 });
 
-
-/* ==========================================================
-   FEATURE: API KEY MANAGEMENT
-   ========================================================== */
 
 interface ApiKey {
   id: string;

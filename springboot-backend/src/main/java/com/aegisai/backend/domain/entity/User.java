@@ -105,8 +105,6 @@ public class User implements UserDetails {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private List<RefreshToken> refreshTokens = new ArrayList<>();
 
-    // ===== UserDetails implementation =====
-
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return roles.stream()
@@ -149,8 +147,6 @@ public class User implements UserDetails {
     public UUID getTenantId() {
         return tenant != null ? tenant.getId() : null;
     }
-
-    // ===== Helper methods =====
 
     public String getFullName() {
         if (firstName != null && lastName != null) {

@@ -66,7 +66,6 @@ export default function GatewayView({ departments, token, onRefreshTelemetry, on
         }
       );
 
-      // The Spring Boot backend wraps the response in ApiResponse format: { success: true, data: { ... } }
       setResult(response.data.data ? response.data.data : response.data);
       onRefreshTelemetry();
       onRefreshAlerts();

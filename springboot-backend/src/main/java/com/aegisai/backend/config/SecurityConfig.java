@@ -75,17 +75,10 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-            // ===== CSRF: Disabled for stateless JWT API =====
             .csrf(AbstractHttpConfigurer::disable)
-
-            // ===== CORS =====
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-
-            // ===== Session: Stateless =====
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-
-            // ===== Security Headers =====
             .headers(headers -> headers
                 .contentSecurityPolicy(csp ->
                     csp.policyDirectives("default-src 'self'; frame-ancestors 'none'"))
@@ -98,7 +91,6 @@ public class SecurityConfig {
                     ref.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
             )
 
-            // ===== Authorization Rules =====
             .authorizeHttpRequests(auth -> auth
                 // Public endpoints
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
@@ -114,7 +106,6 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
 
-            // ===== Exception Handling =====
             .exceptionHandling(exceptions -> exceptions
                 .authenticationEntryPoint((request, response, authException) -> {
                     response.setContentType("application/json");
@@ -124,10 +115,7 @@ public class SecurityConfig {
                 })
             )
 
-            // ===== Authentication Provider =====
             .authenticationProvider(authenticationProvider())
-
-            // ===== Filters: API Key → JWT (both checked, JWT has priority) =====
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(apiKeyAuthFilter, JwtAuthFilter.class);
 

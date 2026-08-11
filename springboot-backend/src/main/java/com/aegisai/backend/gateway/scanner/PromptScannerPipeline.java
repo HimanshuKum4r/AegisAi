@@ -10,20 +10,6 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * PromptScannerPipeline — orchestrates all scanners in order.
- *
- * Pipeline order (by risk priority):
- * 1. SecretScanner     — highest risk, detect before anything else
- * 2. PiiScanner        — mask/block PII before forwarding
- * 3. PromptInjection   — catch jailbreaks
- * 4. ToxicityScanner   — keyword blocks
- *
- * The pipeline:
- * - Accumulates all scan results
- * - Determines the FINAL action (highest severity wins)
- * - Returns both the action and the processed (possibly redacted) text
- */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -56,7 +42,6 @@ public class PromptScannerPipeline {
         boolean hasPii = false;
         boolean hasInjection = false;
 
-        // === 1. Secret Scanner ===
         ScanResult secretResult = secretScanner.scan(currentText, activePolicies);
         allResults.add(secretResult);
         if (secretResult.isTriggered()) {
@@ -69,7 +54,6 @@ public class PromptScannerPipeline {
             }
         }
 
-        // === 2. PII Scanner ===
         ScanResult piiResult = piiScanner.scan(currentText, activePolicies);
         allResults.add(piiResult);
         if (piiResult.isTriggered()) {
@@ -89,7 +73,6 @@ public class PromptScannerPipeline {
                     allResults, hasSecrets, hasPii, false);
         }
 
-        // === 3. Prompt Injection Scanner ===
         ScanResult injectionResult = injectionScanner.scan(currentText, activePolicies);
         allResults.add(injectionResult);
         if (injectionResult.isTriggered()) {
@@ -99,7 +82,6 @@ public class PromptScannerPipeline {
             highestConfidence = Math.max(highestConfidence, injectionResult.getConfidence());
         }
 
-        // === 4. Toxicity Scanner ===
         ScanResult toxicResult = toxicityScanner.scan(currentText, activePolicies);
         allResults.add(toxicResult);
         if (toxicResult.isTriggered()) {

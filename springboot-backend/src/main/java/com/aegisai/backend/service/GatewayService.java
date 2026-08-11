@@ -252,13 +252,6 @@ public class GatewayService {
         return llmRouter.routeStream(forwardRequest);
     }
 
-    // ===== Private helpers =====
-
-    /**
-     * Estimate the worst-case cost of a request before it is sent to the LLM.
-     * Uses the configured maxTokens as estimated completion tokens.
-     * Prompt token estimation uses a conservative 4 chars/token ratio.
-     */
     private BigDecimal estimateRequestCost(GatewayRequest request) {
         int estimatedPromptTokens = estimatePromptTokens(request);
         int maxTokens = request.getMaxTokens() != null ? request.getMaxTokens() : 4096;
@@ -267,10 +260,6 @@ public class GatewayService {
                 estimatedPromptTokens, maxTokens);
     }
 
-    /**
-     * Conservative estimate of prompt tokens from the request content.
-     * Uses 4 characters per token as a baseline (slightly generous for GPT-style tokenizers).
-     */
     private int estimatePromptTokens(GatewayRequest request) {
         int chars = 0;
         if (request.getUserMessage() != null) {
@@ -290,12 +279,6 @@ public class GatewayService {
         return Math.max(1, (int) (chars / 4.0 * 1.1));
     }
 
-    /**
-     * Enforce rate limits using atomic Redis Lua scripts.
-     * Hierarchy: API key → User → Tenant.
-     * All levels are checked; the first exceeded limit rejects the request.
-     * Fails CLOSED on Redis error — rejects request to prevent abuse.
-     */
     private void enforceRateLimits(UUID userId, UUID tenantId, UUID apiKeyId) {
         if (apiKeyId != null) {
             rateLimitingService.checkApiKeyLimit(apiKeyId, 0);
@@ -306,10 +289,6 @@ public class GatewayService {
         rateLimitingService.checkTenantLimit(tenantId);
     }
 
-    /**
-     * Validate the gateway request has the minimum required fields.
-     * Rejects early before any expensive work (DB, scanning, LLM).
-     */
     private void validateRequest(GatewayRequest request) {
         boolean hasUserMessage = request.getUserMessage() != null && !request.getUserMessage().isBlank();
         boolean hasMessages = request.getMessages() != null && !request.getMessages().isEmpty();
@@ -330,17 +309,6 @@ public class GatewayService {
         return policyRepository.findActivePoliciesByTenantId(tenantId);
     }
 
-    /**
-     * Check if the department budget is exhausted, considering both current spend
-     * and the estimated cost of the incoming request.
-     *
-     * The department is blocked if:
-     * - budgetLimit is set (> 0) AND
-     * - currentSpend + estimatedCost >= budgetLimit
-     *
-     * This prevents requests that would exceed the budget, while allowing
-     * requests that are within budget even if currentSpend is close to the limit.
-     */
     @Transactional(readOnly = true)
     protected boolean checkBudgetExhausted(UUID departmentId, UUID tenantId, BigDecimal estimatedCost) {
         return departmentRepository.findByIdAndTenantId(departmentId, tenantId)
@@ -388,15 +356,6 @@ public class GatewayService {
                 .build();
     }
 
-    /**
-     * Atomically persist telemetry log AND update department spend in a single
-     * transaction. This ensures consistency: if telemetry is saved, spend is
-     * also updated; if either fails, both roll back.
-     *
-     * Budget alerts are checked after the spend increment. Alert creation
-     * exceptions are caught separately to prevent them from rolling back
-     * the spend increment.
-     */
     @Transactional
     protected void persistTelemetryAndSpend(GatewayRequest request, GatewayResponse response,
             PromptScannerPipeline.PipelineResult inputScan,
@@ -422,12 +381,6 @@ public class GatewayService {
         }
     }
 
-    /**
-     * Check budget thresholds and create alerts if any are newly crossed.
-     * Exceptions from alert creation (e.g., unique constraint violations from
-     * concurrent requests) are caught and logged to prevent them from rolling
-     * back the spend increment transaction.
-     */
     private void checkAndCreateAlerts(UUID departmentId, UUID tenantId) {
         try {
             departmentRepository.findByIdAndTenantId(departmentId, tenantId).ifPresent(dept -> {
@@ -464,10 +417,6 @@ public class GatewayService {
         }
     }
 
-    /**
-     * Log telemetry to DB and publish to Kafka.
-     * This is called within the same transaction as the spend update for consistency.
-     */
     private void logTelemetry(GatewayRequest request, GatewayResponse response,
             PromptScannerPipeline.PipelineResult inputScan,
             PromptScannerPipeline.PipelineResult outputScan,
@@ -580,9 +529,6 @@ public class GatewayService {
         }
     }
 
-    /**
-     * Legacy telemetry method for backward compatibility with tests.
-     */
     private void logTelemetry(GatewayRequest request, GatewayResponse response,
             PromptScannerPipeline.PipelineResult scanResult, long latencyMs) {
         logTelemetry(request, response, scanResult, null, latencyMs, false);
