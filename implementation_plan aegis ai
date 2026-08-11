@@ -1,0 +1,471 @@
+# AegisAI Enterprise Gateway — Complete Refactor Plan
+
+## Current State Analysis
+
+The existing project is a **demo/prototype** with these critical deficiencies:
+
+| Area | Current State | Required State |
+|------|--------------|----------------|
+| Database | H2 in-memory | PostgreSQL + Flyway migrations |
+| Auth | Basic JWT, no refresh tokens | Full JWT + Refresh Token rotation + Redis blacklist |
+| RBAC | Simple enum role (ADMIN/VIEWER/FINANCE/AUDITOR) | Full permission-based RBAC: Tenant→Department→Role→Permission |
+| Gateway | **Simulated responses** (hardcoded strings) | Real WebClient forwarding to OpenAI/Gemini/Claude/Ollama |
+| Multi-tenancy | Partial (tenant ID in JWT) | Full isolation at DB + Service + Filter level |
+| Async | None | Kafka event bus |
+| Observability | None | Micrometer + Prometheus + Grafana |
+| Rate Limiting | None | Redis + Bucket4j sliding window |
+| API Keys | None | Full lifecycle (generate, rotate, revoke, hash, scopes) |
+| Audit Log | None | Full audit trail for all sensitive actions |
+| Policy Engine | Basic regex scanner | Full versioned policy engine with DB persistence |
+| Budget Management | Basic | Tenant/Dept budgets, alerts, forecasting, quota enforcement |
+| Testing | None | Unit + Integration + Security + Testcontainers |
+| Frontend | TailwindCSS, single-file App.tsx | React + Vite + TypeScript + Material UI + TanStack Query |
+| Deployment | None | Docker, Docker Compose, GitHub Actions, multi-profile |
+| Spring Boot | 3.2.4 | 3.5.x |
+| Field Injection | `@Autowired` everywhere | Constructor injection only |
+| Error Handling | `RuntimeException` | Global exception handler + standard API response |
+| Validation | None | `@Valid` + `@NotBlank` / `@Size` / custom validators |
+
+---
+
+## User Review Required
+
+> [!IMPORTANT]
+> **Breaking Changes**: The entire database schema will change from H2 auto-create to PostgreSQL with Flyway. All existing data will be lost.
+
+> [!IMPORTANT]  
+> **New Infrastructure Required**: You will need Docker Desktop running on your machine. The new stack requires PostgreSQL, Redis, and Kafka which are all provided via Docker Compose.
+
+> [!WARNING]
+> **API Key Configuration**: To test real LLM routing (OpenAI, Gemini, Claude), you must provide real API keys in the `.env` file. The gateway will compile and run without them but routing will fail at runtime for providers without keys.
+
+> [!CAUTION]
+> **Frontend Migration**: The frontend will be completely restructured from a single `App.tsx` into a multi-page React app. All component files will be replaced.
+
+---
+
+## Proposed Changes
+
+### Phase 1: Backend Foundation
+
+#### [MODIFY] pom.xml
+- Upgrade Spring Boot to 3.5.x
+- Add: PostgreSQL, Redis (Spring Data Redis), Kafka, Flyway, Micrometer/Prometheus, Resilience4j, MapStruct, Spring Validation, Spring WebFlux (WebClient), Bucket4j, JJWT 0.12.x, SpringDoc OpenAPI 2.x, Testcontainers, Lombok, Jackson
+- Remove: H2 dependency
+
+---
+
+#### [MODIFY] application.properties → application.yml (multi-profile)
+- `application.yml` (base)
+- `application-dev.yml` (dev profile, local docker)
+- `application-prod.yml` (production profile, env-var driven)
+- PostgreSQL connection pool (HikariCP)
+- Redis connection
+- Kafka bootstrap servers
+- JWT secret + expiry config
+- Resilience4j circuit breaker config
+- Flyway config
+- Micrometer/Prometheus endpoints
+
+---
+
+### Phase 2: Database Layer
+
+#### [NEW] `src/main/resources/db/migration/V1__init_schema.sql`
+Complete PostgreSQL schema with:
+- `tenants` — multi-tenant root
+- `departments` — per-tenant with budget
+- `roles` — named roles per tenant
+- `permissions` — granular permissions
+- `role_permissions` — M2M junction
+- `users` — email, bcrypt_hash, enabled, locked, verified
+- `user_roles` — M2M junction
+- `department_memberships` — M2M with role scope
+- `refresh_tokens` — persisted, rotatable, revocable
+- `api_keys` — hashed, scoped, per-tenant/dept
+- `policies` — versioned, JSON rules
+- `telemetry_logs` — gateway request/response audit
+- `audit_logs` — system-wide audit trail
+- `budget_alerts` — threshold-triggered alerts
+- All with proper indexes, foreign keys, constraints, timestamps
+
+#### [NEW] `V2__seed_initial_data.sql`
+- Default permissions (READ_TELEMETRY, MANAGE_POLICIES, MANAGE_USERS, etc.)
+- Default roles (SUPER_ADMIN, TENANT_ADMIN, SECURITY_AUDITOR, FINANCE_MANAGER, GATEWAY_USER, VIEWER)
+- Role-permission mappings
+
+---
+
+### Phase 3: Domain Models (JPA Entities)
+
+New/refactored entity classes:
+- `Tenant`, `Department`, `User` (refactored)
+- `Role`, `Permission`, `UserRole`, `RolePermission` (new)
+- `DepartmentMembership` (new)
+- `RefreshToken` (new — persisted, revocable)
+- `ApiKey` (new — hashed, scoped, lifecycle)
+- `Policy` (refactored — versioned, JSON rules stored as JSONB)
+- `TelemetryLog` (refactored)
+- `AuditLog` (new)
+- `BudgetAlert` (refactored)
+
+---
+
+### Phase 4: Security Layer
+
+#### [MODIFY] `SecurityConfig.java`
+- Full `AuthenticationManager` + `AuthenticationProvider` + `UserDetailsService`
+- JWT filter using `OncePerRequestFilter`
+- Redis-backed access token blacklist
+- CORS config with explicit allowed origins
+- Secure headers (CSP, HSTS, X-Frame, X-Content-Type)
+- Password policy enforcement
+- Account lockout after N failed attempts
+
+#### [NEW] Authentication Classes
+- `JwtService` — issue, validate, parse claims
+- `RefreshTokenService` — create, validate, rotate, revoke
+- `TokenBlacklistService` — Redis SET for revoked access tokens
+- `CustomUserDetailsService` — implements `UserDetailsService`
+- `AegisAuthenticationProvider` — brute-force tracking
+- `BruteForceProtectionService` — Redis-backed lockout counter
+
+#### [NEW] `AuthController` (complete rewrite)
+- `POST /api/v1/auth/login` — returns `{ accessToken, refreshToken, user }`
+- `POST /api/v1/auth/register` — tenant creation + user
+- `POST /api/v1/auth/refresh` — token rotation
+- `POST /api/v1/auth/logout` — blacklist access token + revoke refresh token
+- `POST /api/v1/auth/logout-all` — revoke all refresh tokens for user
+- `POST /api/v1/auth/forgot-password`
+- `POST /api/v1/auth/reset-password`
+- All with `@Valid` validation
+
+---
+
+### Phase 5: Authorization (RBAC)
+
+#### [NEW] `PermissionEvaluator`
+- Custom `PermissionEvaluator` implementing Spring's interface
+- Permission-based method security via `@PreAuthorize("hasPermission(null, 'MANAGE_POLICIES')")`
+
+#### [NEW] `TenantContext`
+- `ThreadLocal`-based tenant isolation
+- `TenantContextFilter` — extracts tenantId from JWT, sets to thread local
+- All repositories query-scoped to tenantId
+
+#### [NEW] RBAC Controllers
+- `RoleController` — CRUD roles, assign permissions
+- `UserController` — manage users, assign roles, deactivate
+- `PermissionController` — list permissions
+
+---
+
+### Phase 6: AI Gateway (Core)
+
+#### [NEW] `GatewayService` (complete rewrite — real forwarding)
+- `WebClient`-based HTTP forwarding (not simulation)
+- Provider registry: OpenAI, Gemini (Google AI), Anthropic Claude, Azure OpenAI, Ollama, vLLM
+- Request/Response transformation per provider
+- Streaming support (SSE / `Flux<ServerSentEvent>`)
+- Timeout configuration per provider
+- Retry with exponential backoff (Resilience4j)
+- Fallback model routing on failure
+- Model routing rules from policy engine
+- Budget pre-check before forwarding
+- Token counting (real, not length/4 estimate)
+
+#### [NEW] Provider Adapters
+- `OpenAIProviderAdapter`
+- `GeminiProviderAdapter`
+- `AnthropicProviderAdapter`
+- `AzureOpenAIProviderAdapter`
+- `OllamaProviderAdapter`
+- `VllmProviderAdapter`
+Each implements `LlmProviderAdapter` interface
+
+#### [NEW] `LlmRouter`
+- Selects provider adapter based on request parameters
+- Applies fallback routing on circuit-breaker open
+
+---
+
+### Phase 7: Prompt Security Engine
+
+#### [NEW] Scanner Pipeline (chain of responsibility pattern)
+- `PromptScannerPipeline` — orchestrates all scanners
+- `PiiScanner` — regex: credit cards, SSN, email, phone, Aadhaar, PAN, passport
+- `SecretScanner` — regex: AWS, Stripe, OpenAI, GitHub, SSH keys, JWT tokens, DB connection strings
+- `PromptInjectionScanner` — pattern-based + heuristic injection/jailbreak detection
+- `ToxicityScanner` — blocked word list from DB
+- `SystemPromptLeakageScanner` — detect system prompt extraction attempts
+- `ComplianceScanner` — tenant-specific compliance rules from policy engine
+
+Each scanner produces `ScanResult`:
+```java
+record ScanResult(
+  String scannerName,
+  double confidence,
+  SeverityLevel severity,
+  String matchedPolicy,
+  ScanAction action,
+  List<String> matchedPatterns,
+  String redactedText
+)
+```
+
+#### [NEW] `OutputScanner`
+- Scans LLM responses before returning to client
+- Detects PII leaked by model
+- Detects secrets in response
+- Detects policy-violating content
+
+---
+
+### Phase 8: Policy Engine
+
+#### [MODIFY] `Policy` entity — versioned, full JSON rules
+#### [NEW] `PolicyService` — full CRUD + versioning
+#### [NEW] `PolicyController` — admin endpoints
+#### [NEW] `PolicyEvaluator` — evaluates request against active policies
+
+Policy schema:
+```sql
+policies (
+  id UUID,
+  tenant_id UUID,
+  name VARCHAR,
+  description TEXT,
+  category policy_category,  -- PII, SECRET, INJECTION, TOXICITY, COMPLIANCE, MODEL_BLOCKLIST
+  action policy_action,       -- ALLOW, MASK, BLOCK, WARN
+  severity policy_severity,   -- LOW, MEDIUM, HIGH, CRITICAL
+  rules JSONB,                -- array of rule patterns/config
+  confidence_threshold DOUBLE,
+  is_active BOOLEAN,
+  version INT,
+  created_by UUID,
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP
+)
+```
+
+---
+
+### Phase 9: API Key Management
+
+#### [NEW] `ApiKey` entity + `ApiKeyRepository`
+#### [NEW] `ApiKeyService` — generate (SHA-256 hashed), rotate, revoke, expire
+#### [NEW] `ApiKeyController` — CRUD endpoints
+#### [NEW] `ApiKeyAuthFilter` — parallel auth filter for `X-API-Key` header
+
+---
+
+### Phase 10: Rate Limiting
+
+#### [NEW] `RateLimitFilter`
+- Bucket4j + Redis for distributed rate limiting
+- Per-user bucket
+- Per-tenant bucket
+- Per-API-key bucket
+- Per-IP bucket (global abuse protection)
+- Returns `429 Too Many Requests` with `Retry-After` header
+
+---
+
+### Phase 11: Audit Logging
+
+#### [NEW] `AuditLog` entity
+#### [NEW] `AuditService` — persists all audit events
+#### [NEW] `@Auditable` annotation + AOP aspect — declarative auditing
+#### [NEW] `AuditController` — query + export audit logs
+
+Audit events: LOGIN, LOGOUT, LOGIN_FAILED, TOKEN_REFRESHED, USER_CREATED, USER_DEACTIVATED, ROLE_ASSIGNED, PERMISSION_CHANGED, POLICY_CREATED, POLICY_UPDATED, POLICY_DELETED, GATEWAY_REQUEST_BLOCKED, GATEWAY_REQUEST_ALLOWED, API_KEY_CREATED, API_KEY_REVOKED, BUDGET_EXCEEDED, PASSWORD_RESET
+
+---
+
+### Phase 12: Kafka Event Bus
+
+#### [NEW] `KafkaProducerService`
+- Publishes to topics: `aegis.gateway.requests`, `aegis.security.violations`, `aegis.audit.events`, `aegis.budget.alerts`
+
+#### [NEW] Kafka Consumers
+- `AnalyticsConsumer` — aggregates gateway events into analytics tables
+- `AuditConsumer` — persists audit events asynchronously
+- `BudgetConsumer` — processes budget threshold breaches
+
+---
+
+### Phase 13: Observability
+
+#### [NEW] `MetricsService` — custom Micrometer counters/gauges/timers
+- `aegis.gateway.requests.total` (by provider, model, action)
+- `aegis.security.violations.total` (by type)
+- `aegis.gateway.latency` (histogram by provider)
+- `aegis.budget.utilization` (gauge by department)
+
+#### [NEW] Prometheus scrape endpoint (`/actuator/prometheus`)
+#### [NEW] Grafana dashboard JSON
+#### [NEW] Correlation ID filter (MDC-based structured logging)
+
+---
+
+### Phase 14: Budget Management
+
+#### [MODIFY] `BudgetAlert` + `BudgetService`
+- Tenant-level budget
+- Department-level budget
+- Monthly reset (scheduled job via `@Scheduled`)
+- Alert at 50%, 80%, 100% thresholds
+- Spending forecasting (linear projection)
+- Quota enforcement in gateway pre-flight check
+
+---
+
+### Phase 15: Error Handling + Validation
+
+#### [NEW] `GlobalExceptionHandler`
+- Standard `ApiResponse<T>` wrapper
+- `MethodArgumentNotValidException` → 400 with field errors
+- `AccessDeniedException` → 403
+- `AuthenticationException` → 401
+- `ResourceNotFoundException` → 404
+- `RateLimitExceededException` → 429
+- `LlmProviderException` → 502
+- Generic `Exception` → 500 with correlation ID
+
+#### [NEW] Standard DTOs
+All request/response DTOs with full validation annotations
+
+---
+
+### Phase 16: Frontend (Complete Rebuild)
+
+**New structure:**
+```
+frontend/
+├── src/
+│   ├── api/          # Axios instances + API functions per domain
+│   ├── auth/         # Auth context, hooks, protected routes
+│   ├── components/   # Shared UI components
+│   ├── features/     # Feature modules
+│   │   ├── dashboard/
+│   │   ├── gateway/
+│   │   ├── policies/
+│   │   ├── users/
+│   │   ├── departments/
+│   │   ├── analytics/
+│   │   ├── apikeys/
+│   │   ├── auditlogs/
+│   │   ├── budget/
+│   │   └── settings/
+│   ├── hooks/        # TanStack Query hooks
+│   ├── store/        # Zustand global state
+│   ├── types/        # TypeScript interfaces matching backend DTOs
+│   └── utils/
+├── package.json      # Material UI, TanStack Query, React Router, Recharts, Zod
+└── vite.config.ts
+```
+
+Pages to build:
+- **Login/Register** — JWT auth, refresh token, remember me
+- **Dashboard** — real-time KPIs (requests, blocks, cost, latency)
+- **Gateway Console** — test prompts, see scanner pipeline output
+- **Security Console** — violations log, severity breakdown
+- **Policy Manager** — CRUD policies, enable/disable, version history
+- **Users & Roles** — user management, role assignment, invite
+- **Departments** — CRUD, budget assignment, spend charts
+- **API Keys** — generate, rotate, revoke, scope management
+- **Audit Logs** — filterable, exportable audit trail
+- **Budget Dashboard** — spend vs budget, forecasting, alerts
+- **Analytics** — Recharts: latency, cost by model, violations by type
+- **Settings** — Profile, password change, MFA (architecture ready)
+
+---
+
+### Phase 17: Infrastructure
+
+#### [NEW] `springboot-backend/Dockerfile`
+- Multi-stage build (Maven build + JRE 21 runtime)
+- Non-root user
+- Health check
+
+#### [NEW] `frontend/Dockerfile`
+- Multi-stage (Node build + nginx serve)
+
+#### [NEW] `docker-compose.yml` (root)
+- Services: `db` (PostgreSQL 16), `redis` (Redis 7), `zookeeper`, `kafka`, `backend`, `frontend`, `prometheus`, `grafana`
+- Volume mounts, health checks, dependency ordering
+
+#### [NEW] `docker-compose.dev.yml`
+- Override for local development (volume mounts for hot reload)
+
+#### [NEW] `.github/workflows/ci.yml`
+- Build + test backend
+- Build frontend
+- Docker build test
+
+#### [NEW] `.env.example`
+- All required environment variables documented
+
+#### [NEW] `prometheus.yml`
+- Scrape config for backend
+
+#### [NEW] Grafana provisioning (`grafana/provisioning/`)
+- Datasource config
+- Dashboard JSON
+
+---
+
+## Verification Plan
+
+### Automated Tests
+
+**Backend:**
+```bash
+cd springboot-backend
+mvn test  # Unit tests (JUnit5 + Mockito)
+mvn verify -P integration-test  # Integration tests (Testcontainers)
+```
+
+**Frontend:**
+```bash
+cd frontend
+npm run type-check  # TypeScript compile check
+npm run lint        # ESLint
+```
+
+### Manual Verification
+1. `docker-compose up -d` — all services start
+2. Backend health: `GET /actuator/health` → 200 UP
+3. Login → receive `accessToken` + `refreshToken`
+4. Refresh → new access token
+5. Gateway request with real API key → LLM responds
+6. Prompt with credit card number → masked before forwarding
+7. Prompt injection attempt → blocked
+8. Rate limit → 429 after threshold
+9. Audit log → all actions recorded
+10. Prometheus metrics → `GET /actuator/prometheus`
+11. Grafana → dashboards populated
+
+---
+
+## Implementation Phases & Order
+
+| Phase | Description | Priority |
+|-------|-------------|----------|
+| 1 | pom.xml + application.yml + Flyway migrations | Must First |
+| 2 | Domain entities + repositories | Must First |
+| 3 | Security (JWT, refresh tokens, RBAC) | Must First |
+| 4 | Global exception handler + DTOs + validation | Before controllers |
+| 5 | Auth controller (complete) | Core |
+| 6 | Multi-tenancy context filter | Core |
+| 7 | Real AI gateway (WebClient + providers) | Core |
+| 8 | Prompt security engine | Core |
+| 9 | Policy engine | Core |
+| 10 | Rate limiting (Redis + Bucket4j) | Core |
+| 11 | API key management | Core |
+| 12 | Audit logging (AOP + Kafka) | Core |
+| 13 | Analytics + budget management | Supporting |
+| 14 | Observability (Micrometer + Prometheus) | Supporting |
+| 15 | Frontend rebuild | After backend |
+| 16 | Docker + GitHub Actions | After all |
+| 17 | Testing | Parallel with features |

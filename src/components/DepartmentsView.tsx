@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import axios from "axios";
+import { api } from "../lib/axios.js";
 import { 
   Building2, 
   Plus, 
@@ -43,14 +43,11 @@ export default function DepartmentsView({ departments, token, role, onRefresh, d
     setError(null);
 
     try {
-      await axios.post(
-        "/api/departments",
+      await api.post(
+        "/departments",
         {
           name: name.trim(),
           budgetLimit: parseFloat(budgetLimit)
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` }
         }
       );
       
@@ -74,14 +71,11 @@ export default function DepartmentsView({ departments, token, role, onRefresh, d
     setError(null);
 
     try {
-      await axios.put(
-        `/api/departments/${showEditModal.id}`,
+      await api.put(
+        `/departments/${showEditModal.id}`,
         {
           name: name.trim() || undefined,
           budgetLimit: budgetLimit ? parseFloat(budgetLimit) : undefined
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` }
         }
       );
 
@@ -101,9 +95,7 @@ export default function DepartmentsView({ departments, token, role, onRefresh, d
     if (!window.confirm("Are you sure you want to delete this department?")) return;
 
     try {
-      await axios.delete(`/api/departments/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/departments/${id}`);
       onRefresh();
     } catch (err: any) {
       console.error(err);

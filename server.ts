@@ -16,14 +16,40 @@ async function startServer() {
   console.log("[AegisAI Server] Initializing Local JSON Database...");
   loadDB();
 
-  // Parse JSON payloads
-  app.use(express.json());
+  // Limit request body size to 1MB
+  app.use(express.json({ limit: "1mb" }));
 
-  // Mount full-stack API endpoints
-  app.use("/api", apiRouter);
+  // CORS for development
+  app.use((req, res, next) => {
+    const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || "http://localhost:5173,http://localhost:3000").split(",");
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.includes(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+    }
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    if (req.method === "OPTIONS") {
+      return res.sendStatus(204);
+    }
+    next();
+  });
+
+  // Security headers
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("X-XSS-Protection", "1; mode=block");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'");
+    next();
+  });
+
+  // Mount full-stack API endpoints at /api/v1 to match production backend
+  app.use("/api/v1", apiRouter);
 
   // Health endpoint checks
-  app.get("/api/health", (req, res) => {
+  app.get("/api/v1/health", (req, res) => {
     res.json({ status: "healthy", timestamp: new Date().toISOString() });
   });
 

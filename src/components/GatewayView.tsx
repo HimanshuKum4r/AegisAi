@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import axios from "axios";
+import { api } from "../lib/axios.js";
 import { 
   Terminal, 
   Sparkles, 
@@ -55,27 +55,24 @@ export default function GatewayView({ departments, token, onRefreshTelemetry, on
     setResult(null);
 
     try {
-      const response = await axios.post(
-        "/api/gateway/chat",
+      const response = await api.post(
+        "/gateway/chat",
         {
           provider,
           model,
+          userMessage: prompt,
           prompt,
           departmentId
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
         }
       );
 
-      setResult(response.data);
+      // The Spring Boot backend wraps the response in ApiResponse format: { success: true, data: { ... } }
+      setResult(response.data.data ? response.data.data : response.data);
       onRefreshTelemetry();
       onRefreshAlerts();
     } catch (err: any) {
       console.error(err);
-      setError(err.response?.data || { message: "Internal server proxy connection failure." });
+      setError(err.response?.data?.error || err.response?.data || { message: "Internal server proxy connection failure." });
       onRefreshTelemetry();
       onRefreshAlerts();
     } finally {

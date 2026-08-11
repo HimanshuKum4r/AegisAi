@@ -1,0 +1,224 @@
+spring:
+  application:
+    name: AegisAI Gateway
+  profiles:
+    active: dev
+
+  # ===== JPA =====
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          time_zone: UTC
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+
+  # ===== FLYWAY =====
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+
+  # ===== JACKSON =====
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+    time-zone: UTC
+
+  # ===== KAFKA =====
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.aegisai.backend.event"
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+  # ===== CACHE =====
+  cache:
+    type: redis
+
+  # ===== MAIL =====
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:noreply@aegisai.io}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+
+# ===== SERVER =====
+server:
+  port: 8080
+  servlet:
+    context-path: /
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    include-exception: false
+  tomcat:
+    max-http-form-post-size: 1MB
+    max-swallow-size: 1MB
+  shutdown: graceful
+
+# ===== ACTUATOR / OBSERVABILITY =====
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+    prometheus:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0
+
+# ===== SPRINGDOC OPENAPI (dev only) =====
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+    path: /api-docs
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:false}
+    path: /swagger-ui.html
+    operationsSorter: method
+    tagsSorter: alpha
+
+# ===== APPLICATION SECURITY =====
+aegis:
+  security:
+    jwt:
+      secret: ${JWT_SECRET}
+      access-token-expiry-ms: 900000       # 15 minutes
+      refresh-token-expiry-days: 30
+      max-active-refresh-tokens: 10        # bound concurrent sessions per user
+    bcrypt:
+      strength: 12
+    brute-force:
+      max-attempts: 5
+      lockout-duration-minutes: 15
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+      allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+      allowed-headers: "*"
+      allow-credentials: true
+
+  # ===== RATE LIMITING =====
+  rate-limit:
+    per-user:
+      capacity: 100
+      refill-tokens: 100
+      refill-duration-seconds: 60
+    per-tenant:
+      capacity: 1000
+      refill-tokens: 1000
+      refill-duration-seconds: 60
+    per-api-key:
+      capacity: 200
+      refill-tokens: 200
+      refill-duration-seconds: 60
+    per-ip:
+      capacity: 50
+      refill-tokens: 50
+      refill-duration-seconds: 60
+
+  # ===== AI PROVIDERS =====
+  providers:
+    openai:
+      base-url: https://api.openai.com/v1
+      api-key: ${OPENAI_API_KEY:}
+      timeout-seconds: 60
+      max-retries: 3
+    gemini:
+      base-url: https://generativelanguage.googleapis.com/v1beta
+      api-key: ${GEMINI_API_KEY:}
+      timeout-seconds: 60
+      max-retries: 3
+    anthropic:
+      base-url: https://api.anthropic.com/v1
+      api-key: ${ANTHROPIC_API_KEY:}
+      api-version: "2023-06-01"
+      timeout-seconds: 60
+      max-retries: 3
+    azure-openai:
+      base-url: ${AZURE_OPENAI_BASE_URL:}
+      api-key: ${AZURE_OPENAI_API_KEY:}
+      api-version: "2024-02-01"
+      timeout-seconds: 60
+      max-retries: 3
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      timeout-seconds: 120
+      max-retries: 2
+    vllm:
+      base-url: ${VLLM_BASE_URL:http://localhost:8000}
+      timeout-seconds: 120
+      max-retries: 2
+
+  # ===== GATEWAY =====
+  gateway:
+    default-provider: openai
+    fallback-enabled: true
+    streaming-enabled: true
+    max-prompt-length: 32000
+    max-response-length: 32000
+
+  # ===== BUDGET =====
+  budget:
+    monthly-reset-cron: "0 0 1 * *"
+    alert-thresholds: 50,80,95,100
+
+  # ===== KAFKA TOPICS =====
+  kafka:
+    topics:
+      gateway-requests: aegis.gateway.requests
+      security-violations: aegis.security.violations
+      audit-events: aegis.audit.events
+      budget-alerts: aegis.budget.alerts
+
+# ===== RESILIENCE4J =====
+# Circuit breaker, retry, and timelimiter are configured programmatically
+# via Resilience4jConfig.java (CircuitBreakerConfigCustomizer + RetryConfigCustomizer beans).
+resilience4j:
+  timelimiter:
+    instances:
+      openai:
+        timeoutDuration: 60s
+      gemini:
+        timeoutDuration: 60s
+      anthropic:
+        timeoutDuration: 60s
+
+logging:
+  level:
+    com.aegisai: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%X{correlationId}] [%X{tenantId}] %-5level %logger{36} - %msg%n"

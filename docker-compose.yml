@@ -1,0 +1,123 @@
+version: '3.8'
+
+services:
+  # ============================================================
+  # POSTGRESQL - Primary Database
+  # ============================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: aegis_postgres
+    environment:
+      POSTGRES_USER: aegis_admin
+      POSTGRES_PASSWORD: aegis_password
+      POSTGRES_DB: aegisai
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aegis_admin -d aegisai"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aegis_network
+
+  # ============================================================
+  # REDIS - Caching, Session, Rate Limiting
+  # ============================================================
+  redis:
+    image: redis:7-alpine
+    container_name: aegis_redis
+    command: redis-server --requirepass aegis_redis_pass
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "aegis_redis_pass", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aegis_network
+
+  # ============================================================
+  # ZOOKEEPER & KAFKA - Telemetry & Event Streaming
+  # ============================================================
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: aegis_zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - aegis_network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: aegis_kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aegis_network
+
+  # ============================================================
+  # OLLAMA - Local AI Models (Optional for local testing)
+  # ============================================================
+  ollama:
+    image: ollama/ollama:latest
+    container_name: aegis_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - aegis_network
+    # Uncomment to automatically pull a model on startup (can be slow)
+    # command: bash -c "ollama serve & sleep 5 && ollama pull llama3 && wait"
+
+  # ============================================================
+  # SPRING BOOT BACKEND (Optional - can be run via IDE)
+  # ============================================================
+  # backend:
+  #   build:
+  #     context: ./springboot-backend
+  #   container_name: aegis_backend
+  #   ports:
+  #     - "8080:8080"
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #   environment:
+  #     SPRING_PROFILES_ACTIVE: dev
+  #   networks:
+  #     - aegis_network
+
+volumes:
+  postgres_data:
+  redis_data:
+  ollama_data:
+
+networks:
+  aegis_network:
+    driver: bridge

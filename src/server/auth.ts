@@ -3,8 +3,13 @@ import jwt from "jsonwebtoken";
 import { Request, Response, NextFunction } from "express";
 import { loadDB, saveDB, User, UserRole } from "./db.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || "aegisai-mvp-security-jwt-secret-key-2026";
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "aegisai-mvp-refresh-secret-jwt-key";
+const JWT_SECRET = process.env.JWT_SECRET;
+const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
+
+if (!JWT_SECRET || !JWT_REFRESH_SECRET) {
+  console.error("FATAL: JWT_SECRET and JWT_REFRESH_SECRET environment variables must be set.");
+  process.exit(1);
+}
 
 export interface TokenPayload {
   userId: string;

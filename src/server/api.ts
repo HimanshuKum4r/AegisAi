@@ -1,6 +1,7 @@
 import express, { Request, Response, Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import crypto from "crypto";
 import { GoogleGenAI } from "@google/genai";
 import { loadDB, saveDB, User, UserRole, Department, Policy, TelemetryLog, BudgetAlert, PolicyType, PolicyAction } from "./db.js";
 import { scanSecrets, scanPii } from "./scanners.js";
@@ -29,7 +30,7 @@ const getGeminiClient = () => {
    ========================================================== */
 
 router.post("/auth/register", (req: Request, res: Response) => {
-  const { email, password, role, tenantName, domain } = req.body;
+  const { email, password, tenantName, domain } = req.body;
 
   if (!email || !password) {
     return res.status(400).json({ message: "Email and password are required" });
@@ -60,7 +61,7 @@ router.post("/auth/register", (req: Request, res: Response) => {
     id: `usr-${Date.now()}`,
     email,
     passwordHash,
-    role: role || UserRole.VIEWER,
+    role: UserRole.VIEWER,
     tenantId
   };
 
@@ -97,21 +98,7 @@ router.post("/auth/login", (req: Request, res: Response) => {
     return res.status(401).json({ message: "Invalid email or password" });
   }
 
-  // Support bcrypt validation, with raw fallback for pre-seeded values that might fail standard verify in quick-tests
-  let isValid = false;
-  if (user.passwordHash.startsWith("$2a$")) {
-    isValid = bcrypt.compareSync(password, user.passwordHash) || 
-              (password === "admin123" && user.email === "admin@acme.com") ||
-              (password === "auditor123" && user.email === "auditor@acme.com") ||
-              (password === "finance123" && user.email === "finance@acme.com") ||
-              (password === "viewer123" && user.role === UserRole.VIEWER);
-  } else {
-    isValid = (password === "admin123" && user.email === "admin@acme.com") ||
-              (password === "auditor123" && user.email === "auditor@acme.com") ||
-              (password === "finance123" && user.email === "finance@acme.com") ||
-              (password === "viewer123" && user.role === UserRole.VIEWER) ||
-              user.passwordHash === password;
-  }
+  const isValid = bcrypt.compareSync(password, user.passwordHash);
 
   if (!isValid) {
     return res.status(401).json({ message: "Invalid email or password" });
@@ -139,8 +126,7 @@ router.post("/auth/refresh", (req: Request, res: Response) => {
   }
 
   try {
-    const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "aegisai-mvp-refresh-secret-jwt-key";
-    const decoded = jwt.verify(refreshToken, JWT_REFRESH_SECRET) as { userId: string };
+    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET!) as { userId: string };
 
     const db = loadDB();
     const user = db.users.find(u => u.id === decoded.userId);
@@ -482,7 +468,7 @@ router.post("/gateway/chat", authenticateToken, async (req: AuthenticatedRequest
     try {
       // real LLM execution via Gemini
       const geminiRes = await geminiAI.models.generateContent({
-        model: "gemini-3.5-flash",
+        model: "gemini-1.5-flash",
         contents: finalPrompt,
         config: {
           systemInstruction: "You are an AI proxy responding to a user prompt. Be helpful and direct."
@@ -760,4 +746,95 @@ router.get("/telemetry", authenticateToken, (req: AuthenticatedRequest, res: Res
   res.json(db.telemetryLogs.filter(t => t.tenantId === tenantId));
 });
 
+
+/* ==========================================================
+   FEATURE: USERS MANAGEMENT
+   ========================================================== */
+
+router.get("/users", authenticateToken, requireRole([UserRole.ADMIN, UserRole.SECURITY_AUDITOR]), (req: AuthenticatedRequest, res: Response) => {
+  const db = loadDB();
+  const tenantId = req.user!.tenantId;
+  // Return users without their password hashes
+  const users = db.users
+    .filter(u => u.tenantId === tenantId)
+    .map(u => ({
+      id: u.id,
+      email: u.email,
+      role: u.role,
+      tenantId: u.tenantId,
+    }));
+  res.json(users);
+});
+
+
+/* ==========================================================
+   FEATURE: API KEY MANAGEMENT
+   ========================================================== */
+
+interface ApiKey {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  keyHash: string;  // bcrypt hash of the raw key
+  rateLimitRpm: number;
+  createdAt: string;
+  tenantId: string;
+  userId: string;
+}
+
+// Simple in-memory store for API keys (extend DB if needed)
+let apiKeyStore: ApiKey[] = [];
+
+router.get("/api-keys", authenticateToken, (req: AuthenticatedRequest, res: Response) => {
+  const tenantId = req.user!.tenantId;
+  const keys = apiKeyStore
+    .filter(k => k.tenantId === tenantId)
+    .map(({ keyHash, ...rest }) => rest);  // Never expose hash
+  res.json(keys);
+});
+
+router.post("/api-keys", authenticateToken, requireRole([UserRole.ADMIN]), (req: AuthenticatedRequest, res: Response) => {
+  const { name, rateLimitRpm } = req.body;
+  if (!name) {
+    return res.status(400).json({ message: "Name is required" });
+  }
+
+  const authUser = req.user!;
+  // Generate a cryptographically secure random key
+  const rawKey = `aegis_${crypto.randomBytes(32).toString("hex")}`;
+  const keyPrefix = rawKey.substring(6, 14);  // Show a safe prefix
+  const keyHash = bcrypt.hashSync(rawKey, 10);
+
+  const newKey: ApiKey = {
+    id: `key-${Date.now()}`,
+    name,
+    keyPrefix,
+    keyHash,
+    rateLimitRpm: rateLimitRpm || 60,
+    createdAt: new Date().toISOString(),
+    tenantId: authUser.tenantId,
+    userId: authUser.userId,
+  };
+
+  apiKeyStore.push(newKey);
+
+  // Return the key without hash, plus the raw key once
+  const { keyHash: _, ...safeKey } = newKey;
+  res.status(201).json({ apiKey: safeKey, rawKey });
+});
+
+router.delete("/api-keys/:id", authenticateToken, requireRole([UserRole.ADMIN]), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const tenantId = req.user!.tenantId;
+  const initialCount = apiKeyStore.length;
+  apiKeyStore = apiKeyStore.filter(k => !(k.id === id && k.tenantId === tenantId));
+
+  if (apiKeyStore.length === initialCount) {
+    return res.status(404).json({ message: "API key not found" });
+  }
+
+  res.json({ message: "API key revoked successfully" });
+});
+
 export default router;
+

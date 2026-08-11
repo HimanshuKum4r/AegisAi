@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import axios from "axios";
+import { api } from "../lib/axios.js";
 import { 
   GitMerge, 
   Plus, 
@@ -51,17 +51,14 @@ export default function PoliciesView({ policies, token, role, onRefresh }: Polic
     const rules = rulesString.split(",").map(r => r.trim()).filter(Boolean);
 
     try {
-      await axios.post(
-        "/api/policies",
+      await api.post(
+        "/policies",
         {
           name: name.trim(),
           type,
           action,
           active,
           rules
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` }
         }
       );
 
@@ -90,16 +87,13 @@ export default function PoliciesView({ policies, token, role, onRefresh }: Polic
     const rules = rulesString.split(",").map(r => r.trim()).filter(Boolean);
 
     try {
-      await axios.put(
-        `/api/policies/${showEditModal.id}`,
+      await api.put(
+        `/policies/${showEditModal.id}`,
         {
           name: name.trim() || undefined,
           action: action || undefined,
           active: active !== undefined ? active : undefined,
           rules: rules.length > 0 ? rules : undefined
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` }
         }
       );
 
@@ -118,13 +112,10 @@ export default function PoliciesView({ policies, token, role, onRefresh }: Polic
   const handleToggleActive = async (policy: Policy) => {
     if (!canManage) return;
     try {
-      await axios.put(
-        `/api/policies/${policy.id}`,
+      await api.put(
+        `/policies/${policy.id}`,
         {
           active: !policy.active
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` }
         }
       );
       onRefresh();
@@ -138,9 +129,7 @@ export default function PoliciesView({ policies, token, role, onRefresh }: Polic
     if (!window.confirm("Confirm: Delete this security active policy?")) return;
 
     try {
-      await axios.delete(`/api/policies/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/policies/${id}`);
       onRefresh();
     } catch (err: any) {
       console.error(err);

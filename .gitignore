@@ -2,7 +2,11 @@ node_modules/
 build/
 dist/
 coverage/
-.DS_Store
+target/
+.maven/
 *.log
+*.log.err
+.DS_Store
 .env*
 !.env.example
+backend.log

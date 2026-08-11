@@ -1,0 +1,122 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.mail.MailSenderAutoConfiguration
+  datasource:
+    url: jdbc:tc:postgresql:16:///aegisai
+    username: test
+    password: test
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+
+  cache:
+    type: simple
+
+  data:
+    redis:
+      repositories:
+        enabled: false
+
+  kafka:
+    bootstrap-servers: localhost:9092
+
+  mail:
+    host: localhost
+    port: 25
+
+server:
+  port: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+aegis:
+  security:
+    jwt:
+      secret: test-secret-key-for-integration-tests-only-32chars!!
+      access-token-expiry-ms: 900000
+      refresh-token-expiry-days: 30
+      max-active-refresh-tokens: 10
+    bcrypt:
+      strength: 4
+    brute-force:
+      max-attempts: 5
+      lockout-duration-minutes: 15
+    cors:
+      allowed-origins: http://localhost:5173
+      allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+      allowed-headers: "*"
+      allow-credentials: true
+  rate-limit:
+    per-user:
+      capacity: 100
+      refill-tokens: 100
+      refill-duration-seconds: 60
+    per-tenant:
+      capacity: 1000
+      refill-tokens: 1000
+      refill-duration-seconds: 60
+    per-api-key:
+      capacity: 200
+      refill-tokens: 200
+      refill-duration-seconds: 60
+    per-ip:
+      capacity: 50
+      refill-tokens: 50
+      refill-duration-seconds: 60
+  providers:
+    openai:
+      base-url: http://localhost:9999
+      api-key: test-key
+      timeout-seconds: 5
+      max-retries: 1
+    gemini:
+      base-url: http://localhost:9999
+      api-key: test-key
+      timeout-seconds: 5
+      max-retries: 1
+    anthropic:
+      base-url: http://localhost:9999
+      api-key: test-key
+      api-version: "2023-06-01"
+      timeout-seconds: 5
+      max-retries: 1
+    ollama:
+      base-url: http://localhost:11434
+      timeout-seconds: 5
+      max-retries: 1
+  gateway:
+    default-provider: openai
+    fallback-enabled: true
+    streaming-enabled: false
+    max-prompt-length: 32000
+    max-response-length: 32000
+  budget:
+    monthly-reset-cron: "0 0 1 * *"
+    alert-thresholds: 50,80,95,100
+  kafka:
+    topics:
+      gateway-requests: test.gateway.requests
+      security-violations: test.security.violations
+      audit-events: test.audit.events
+      budget-alerts: test.budget.alerts
+
+logging:
+  level:
+    com.aegisai: DEBUG
+    org.springframework.test: INFO

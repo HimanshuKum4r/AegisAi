@@ -1,0 +1,108 @@
+﻿[INFO] Scanning for projects...
+[INFO] 
+[INFO] ------------------------< com.aegisai:backend >-------------------------
+[INFO] Building AegisAI Backend 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ backend ---
+[INFO] Copying 4 resources from src\main\resources to target\classes
+[INFO] Copying 3 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ backend ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ backend ---
+[INFO] skip non existing resourceDirectory C:\Users\TestAdmin\Downloads\aegisai (1)\springboot-backend\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ backend ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ backend ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.aegisai.backend.gateway.GatewayServiceTest
+mvn.cmd : Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future 
+releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: 
+https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+At line:1 char:67
++ ... t-backend"; & "$PWD\.maven\apache-maven-3.9.9\bin\mvn.cmd" test -Dtes ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Mockito is curr...ockito.html#0.3:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+WARNING: A Java agent has been loaded dynamically 
+(C:\Users\TestAdmin\.m2\repository\net\bytebuddy\byte-buddy-agent\1.17.5\byte-buddy-agent-1.17.5.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+Java HotSpot(TM) 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap 
+classpath has been appended
+[ERROR] Tests run: 2, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 2.258 s <<< FAILURE! -- in com.aegisai.backend.gateway.GatewayServiceTest
+[ERROR] com.aegisai.backend.gateway.GatewayServiceTest.processRequest_modelBlockedByPolicy_blocksBeforeProvider -- Time elapsed: 2.140 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expecting any elements of:
+  ["POLICY_VIOLATION"]
+to match given predicate but none did.
+	at com.aegisai.backend.gateway.GatewayServiceTest.processRequest_modelBlockedByPolicy_blocksBeforeProvider(GatewayServiceTest.java:302)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1597)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1597)
+
+[ERROR] com.aegisai.backend.gateway.GatewayServiceTest.processRequest_redisUnavailable_failsClosed_throwsRateLimitException -- Time elapsed: 0.025 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expecting actual throwable to be an instance of:
+  com.aegisai.backend.exception.RateLimitExceededException
+but was:
+  java.lang.RuntimeException: Redis connection refused
+	at com.aegisai.backend.service.RateLimitingService.checkApiKeyLimit(RateLimitingService.java:99)
+	at com.aegisai.backend.service.GatewayService.enforceRateLimits(GatewayService.java:246)
+	at com.aegisai.backend.service.GatewayService.processRequest(GatewayService.java:81)
+	...(80 remaining lines not displayed - this can be changed with Assertions.setMaxStackTraceElementsDisplayed)
+	at com.aegisai.backend.gateway.GatewayServiceTest.processRequest_redisUnavailable_failsClosed_throwsRateLimitException(GatewayServiceTest.java:178)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1597)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1597)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   GatewayServiceTest.processRequest_modelBlockedByPolicy_blocksBeforeProvider:302 
+Expecting any elements of:
+  ["POLICY_VIOLATION"]
+to match given predicate but none did.
+[ERROR]   GatewayServiceTest.processRequest_redisUnavailable_failsClosed_throwsRateLimitException:178 
+Expecting actual throwable to be an instance of:
+  com.aegisai.backend.exception.RateLimitExceededException
+but was:
+  java.lang.RuntimeException: Redis connection refused
+	at com.aegisai.backend.service.RateLimitingService.checkApiKeyLimit(RateLimitingService.java:99)
+	at com.aegisai.backend.service.GatewayService.enforceRateLimits(GatewayService.java:246)
+	at com.aegisai.backend.service.GatewayService.processRequest(GatewayService.java:81)
+	...(80 remaining lines not displayed - this can be changed with Assertions.setMaxStackTraceElementsDisplayed)
+[INFO] 
+[ERROR] Tests run: 2, Failures: 2, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  8.209 s
+[INFO] Finished at: 2026-08-10T18:53:16+05:30
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project backend: There are test failures.
+[ERROR] 
+[ERROR] Please refer to C:\Users\TestAdmin\Downloads\aegisai (1)\springboot-backend\target\surefire-reports for the individual test results.
+[ERROR] Please refer to dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
